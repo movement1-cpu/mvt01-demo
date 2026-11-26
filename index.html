@@ -114,6 +114,30 @@ input[type=range]{width:100%;accent-color:var(--blue);height:28px}
 .pick button.on{border-color:var(--blue);background:#123A55}
 .prof{display:flex;align-items:center;gap:14px;margin-bottom:12px}
 .prof .avatar{width:60px;height:60px;font-size:22px;margin:0}
+.hs{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0 8px;scrollbar-width:none}.hs::-webkit-scrollbar{display:none}
+.card{flex:none;width:140px;scroll-snap-align:start;text-align:left;display:flex;flex-direction:column;gap:6px}
+.card img,.card .ph{width:140px;height:140px;border-radius:10px;object-fit:cover;background:var(--card);display:grid;place-items:center}
+.card.round img,.card.round .ph{border-radius:50%}.card.round{align-items:center;text-align:center;width:110px}.card.round img,.card.round .ph{width:110px;height:110px}
+.card b{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.hrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.hrow .link{color:var(--blue);font-size:14px;font-weight:600;flex:none}
+.back2{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:15px;padding:10px 0 0}
+.phead{display:flex;gap:16px;align-items:flex-end;margin:12px 0 10px}
+.phead img,.phead .ph{width:128px;height:128px;border-radius:12px;object-fit:cover;flex:none;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.phead.round img{border-radius:50%}
+.phead h1{font-size:26px;line-height:1.1;margin:4px 0}.phead small{color:var(--muted)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.vf{color:var(--blue);font-size:13px;font-weight:700}
+.plan{background:var(--card);border-radius:16px;padding:16px;margin:10px 0;border:2px solid transparent}.plan.hot{border-color:var(--blue)}
+.plan h3{margin:0;display:flex;justify-content:space-between}.plan ul{margin:8px 0 12px;padding-left:18px;color:#C9D6E8;font-size:14px}
+.wr{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;justify-content:center;padding:calc(40px + env(safe-area-inset-top)) 28px 40px;color:#fff}
+.wr.show{display:flex}.wr .bars{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:56px;display:flex;gap:4px}
+.wr .bars span{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3)}.wr .bars span.on{background:#fff}
+.wr small{letter-spacing:.14em;font-weight:700;text-transform:uppercase;opacity:.85}.wr h1{font-size:44px;line-height:1.02;margin:10px 0}
+.wr p{font-size:18px;opacity:.92}.wr ol{font-size:20px;font-weight:700;padding-left:24px;line-height:1.6}
+.wr .x{position:absolute;top:calc(4px + env(safe-area-inset-top));right:8px}
+input[type=file]{color:var(--muted);font-size:14px}
+input[type=file]::file-selector-button{height:40px;padding:0 14px;margin-right:10px;border:0;border-radius:999px;background:var(--card);color:#fff;font:600 14px Inter,system-ui,sans-serif}
 footer{color:var(--muted);font-size:12px;padding:24px 6px;text-align:center}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 </style>
@@ -143,6 +167,7 @@ footer{color:var(--muted);font-size:12px;padding:24px 6px;text-align:center}
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="box" id="sbox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <section class="auth" id="auth" aria-label="Account"></section>
+<section class="wr" id="wr" aria-label="Your Wrapped"></section>
 <audio id="au" preload="auto" playsinline></audio>
 
 <script>
@@ -167,7 +192,7 @@ const I = {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600); const m = Math.floor(s % 3600 / 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 // Each account keeps its own library; the guest has one too.
-const PER_USER = new Set(['liked', 'pls', 'recent', 'stats', 'podq']);
+const PER_USER = new Set(['liked', 'pls', 'recent', 'stats', 'podq', 'following', 'savedpl', 'files', 'premium']);
 const raw = { get(k, d) { try { return JSON.parse(localStorage.getItem('m01demo.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('m01demo.' + k, JSON.stringify(v)); } catch {} } };
 const scope = (k) => (PER_USER.has(k) ? `u.${raw.get('session', 'guest')}.${k}` : k);
 const store = { get: (k, d) => raw.get(scope(k), d), set: (k, v) => raw.set(scope(k), v) };
@@ -188,9 +213,13 @@ async function audius(path) {
   audiusDown = false; audiusLast = 'OK';
   return (await r.json()).data || [];
 }
-const fromAudius = (t) => ({ id: 'a' + t.id, kind: 'full', title: t.title, artist: t.user?.name || 'Unknown', dur: t.duration,
+const fromAudius = (t) => ({ id: 'a' + t.id, kind: 'full', title: t.title, artist: t.user?.name || 'Unknown', uid: t.user?.id, dur: t.duration, genre: t.genre,
   art: t.artwork?.['480x480'] || t.artwork?.['150x150'] || '', link: t.permalink ? 'https://audius.co' + t.permalink : 'https://audius.co',
   url: `${AUD}/tracks/${t.id}/stream?app_name=${APP}`, aid: t.id });
+const pic = (o, k = '480x480') => (o && (o[k] || o['480x480'] || o['150x150'] || o['1000x1000'])) || '';
+const fromUser = (u) => ({ id: u.id, name: u.name, handle: u.handle, art: pic(u.profile_picture), followers: u.follower_count || 0, tracks: u.track_count || 0, verified: !!u.is_verified, location: u.location || '', bio: u.bio || '' });
+const fromPl = (p) => ({ id: p.id, name: p.playlist_name, by: p.user?.name || '', art: pic(p.artwork), count: p.track_count || (p.tracks || []).length || 0 });
+const big = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K' : String(n));
 const streamUrl = (t) => (t.aid ? `${AUD}/tracks/${t.aid}/stream?${aq()}` : t.url);
 let jp = 0;
 function jsonp(url) { // for APIs without CORS headers
@@ -219,12 +248,22 @@ const fromStation = (s) => ({ id: 'r' + s.stationuuid, kind: 'radio', title: s.n
   art: /^https:/.test(s.favicon || '') ? s.favicon : '', link: s.homepage || '', url: s.url_resolved, uuid: s.stationuuid });
 const stations = async (path) => (await radio(path)).filter((s) => /^https:/.test(s.url_resolved || '') && s.lastcheckok !== 0).map(fromStation);
 
+// ================= your files & uploads (IndexedDB, this phone only) =================
+let idbp = null;
+const idb = () => idbp ??= new Promise((res, rej) => { const r = indexedDB.open('m01demo-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('blobs'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const blobPut = async (k, v) => { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction('blobs', 'readwrite'); t.objectStore('blobs').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); };
+const blobGet = async (k) => { const d = await idb(); return new Promise((res) => { const r = d.transaction('blobs').objectStore('blobs').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); };
+const blobDel = async (k) => { const d = await idb(); return new Promise((res) => { const t = d.transaction('blobs', 'readwrite'); t.objectStore('blobs').delete(k); t.oncomplete = res; t.onerror = res; }); };
+const artUrls = {};
+async function hydrateArt(list) { for (const t of list) if (t.artKey && !artUrls[t.artKey]) { const b = await blobGet(t.artKey); if (b) artUrls[t.artKey] = URL.createObjectURL(b); } return list.map((t) => (t.artKey ? { ...t, art: artUrls[t.artKey] || '' } : t)); }
+const myFiles = () => store.get('files', []);
+
 // ================= views =================
 const lists = {};
 let tab = 'home', reqId = 0;
 const TABS = [['home', 'Home', 'home'], ['search', 'Search', 'search'], ['radio', 'Radio', 'radio'], ['pods', 'Podcasts', 'mic'], ['lib', 'Library', 'lib']];
 const drawTabs = () => { $('tabs').innerHTML = TABS.map(([k, l, i]) => `<button class="${k === tab ? 'on' : ''}" data-t="${k}" aria-current="${k === tab}">${I[i]}${l}</button>`).join(''); };
-const TAG = { full: '<span class="tag">FULL</span>', preview: '<span class="tag pv">30s</span>', radio: '<span class="tag lv">LIVE</span>', podcast: '<span class="tag pc">EPISODE</span>' };
+const TAG = { file: '<span class="tag" style="background:#7EE0A8">YOURS</span>', full: '<span class="tag">FULL</span>', preview: '<span class="tag pv">30s</span>', radio: '<span class="tag lv">LIVE</span>', podcast: '<span class="tag pc">EPISODE</span>' };
 function rows(list, key) {
   lists[key] = list; const cur = queue[pos]?.id;
   return list.map((t, i) => `<div class="row${t.id === cur ? ' on' : ''}" style="grid-template-columns:52px 1fr auto">
@@ -237,43 +276,67 @@ const keyNotice = () => `<div class="warn"><b>Full songs need a free Audius key.
 const chipsHtml = (items, on, attr) => `<div class="chips">${items.map(([k, l]) => `<button class="chip${k === on ? ' on' : ''}" data-${attr}="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
 
 let homeChip = 'trend', sFilter = 'all', lastSearch = { q: '', data: null };
+let page = null, pages = [];
+const openPage = (p) => { pages.push(p); page = p; window.scrollTo(0, 0); view(); };
+const backBtn = () => `<button class="back2" id="pback">‹ Back</button>`;
+const tcards = (list, key) => { lists[key] = list; return `<div class="hs">${list.map((t, i) => `<button class="card pl" data-l="${esc(key)}" data-i="${i}">${t.art ? `<img src="${esc(t.art)}" alt="" loading="lazy">` : '<span class="ph">♪</span>'}<b>${esc(t.title)}</b><small>${esc(t.artist)}</small></button>`).join('')}</div>`; };
+const plcards = (list) => `<div class="hs">${list.map((p) => `<button class="card" data-apl="${esc(p.id)}">${p.art ? `<img src="${esc(p.art)}" alt="" loading="lazy">` : '<span class="ph">♪</span>'}<b>${esc(p.name)}</b><small>${esc(p.by)}</small></button>`).join('')}</div>`;
+const arcards = (list) => `<div class="hs">${list.map((a) => `<button class="card round" data-ar="${esc(a.id)}">${a.art ? `<img src="${esc(a.art)}" alt="" loading="lazy">` : '<span class="ph">♪</span>'}<b>${esc(a.name)}</b><small>${big(a.followers)} followers</small></button>`).join('')}</div>`;
+const hrow = (title, link, attr) => `<div class="hrow"><h2>${esc(title)}</h2>${link ? `<button class="link" ${attr}>${esc(link)}</button>` : ''}</div>`;
+const following = () => store.get('following', []);
+const savedPl = () => store.get('savedpl', []);
 async function view() {
   const my = ++reqId; const m = $('main'); drawTabs();
   const set = (h) => { if (my === reqId) { m.innerHTML = h; bindWarn(); } };
   m.innerHTML = '<div class="spin" role="status" aria-label="Loading"></div>';
   try {
+    if (page) { await renderPage(page, set, my); return; }
     if (tab === 'home') {
       const recent = store.get('recent', []);
       const u = me(); const fav = (u?.genres || []).map((k) => GENRES.find(([g]) => g === k)).filter(Boolean).map(([k, l]) => [k, l.replace(' music', '')]);
       const base = [['zambia', 'Zambia'], ['afrobeats', 'Afrobeats'], ['amapiano', 'Amapiano'], ['gospel', 'Gospel'], ['hip hop', 'Hip hop'], ['rnb', 'R&B'], ['dancehall', 'Dancehall']];
       const hr = new Date().getHours(); const hi = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
       const chips = (u ? `<p class="hello">${hi}, ${esc(u.name.split(' ')[0])}</p>` : '') + chipsHtml([...fav, ['trend', 'Trending'], ...base.filter(([k]) => !fav.some(([f]) => f === k))], homeChip, 'h');
-      let body = '';
-      try {
-        const l = homeChip === 'trend' ? await audius('/tracks/trending?time=week&limit=40') : await audius('/tracks/search?query=' + encodeURIComponent(homeChip));
-        body = sec(homeChip === 'trend' ? 'Trending now' : `${homeChip[0].toUpperCase() + homeChip.slice(1)} — full songs`, 'Independent artists on Audius', l.filter((t) => t.is_streamable !== false).slice(0, 40).map(fromAudius), 'home');
-      } catch {
+      const [tr, pl, zm] = await Promise.allSettled([
+        homeChip === 'trend' ? audius('/tracks/trending?time=week&limit=30') : audius('/tracks/search?query=' + encodeURIComponent(homeChip)),
+        audius('/playlists/trending?limit=12'),
+        stations('stations/bycountrycodeexact/ZM?hidebroken=true&order=clickcount&reverse=true&limit=12')]);
+      if (my !== reqId) return;
+      let h = chips;
+      if (recent.length) h += `<h2>Jump back in</h2>` + tcards(recent.slice(0, 10), 'recent');
+      const files = myFiles();
+      if (files.length) h += hrow('Your uploads', 'Studio', 'data-go="studio"') + tcards(await hydrateArt(files.slice(0, 10)), 'files');
+      if (tr.status === 'fulfilled') {
+        const l = tr.value.filter((t) => t.is_streamable !== false).map(fromAudius);
+        const name = homeChip === 'trend' ? 'Trending this week' : `${homeChip[0].toUpperCase() + homeChip.slice(1)} — full songs`;
+        h += hrow(name, homeChip === 'trend' ? 'See chart' : '', 'data-go="chart"') + `<p class="sub">Independent artists · full songs</p>` + rows(l.slice(0, 8), 'home');
+      } else {
         const p = await deezer(homeChip === 'trend' ? 'afrobeats' : homeChip).catch(() => []);
-        body = keyNotice() + sec('Previews', '30-second clips', p, 'home', 'Couldn’t load music. Check your connection.');
+        h += keyNotice() + sec('Previews', '30-second clips', p, 'home', 'Couldn’t load music. Check your connection.');
       }
-      set(chips + (recent.length ? sec('Recently played', '', recent.slice(0, 6), 'recent') : '') + body);
+      if (pl.status === 'fulfilled' && pl.value.length) h += `<h2>Popular playlists</h2><p class="sub">Full songs, made by listeners and artists</p>` + plcards(pl.value.map(fromPl));
+      if (zm.status === 'fulfilled' && zm.value.length) h += hrow('Live Zambian radio', 'All radio', 'data-t="radio"') + tcards(zm.value, 'h-radio');
+      if (!me()) h += `<div class="tile" style="margin-top:18px"><b style="font-size:18px">Make it yours</b><small>Create a free account to keep likes, playlists, follows and your Wrapped.</small><div style="margin-top:10px"><button class="btn p" id="libup">Create free account</button></div></div>`;
+      set(h);
     } else if (tab === 'search') {
       const q = $('q').value.trim();
       if (!q) { set('<p class="msg">Search for songs, artists, radio stations or podcasts.</p>'); return; }
       let data = lastSearch.q === q ? lastSearch.data : null;
       if (!data) {
-        const [a, d, r, p] = await Promise.allSettled([audius('/tracks/search?query=' + encodeURIComponent(q)), deezer(q),
-          stations('stations/search?limit=10&hidebroken=true&order=clickcount&reverse=true&name=' + encodeURIComponent(q)), podcasts(q)]);
+        const [a, d, r, p, us, ps] = await Promise.allSettled([audius('/tracks/search?query=' + encodeURIComponent(q)), deezer(q),
+          stations('stations/search?limit=10&hidebroken=true&order=clickcount&reverse=true&name=' + encodeURIComponent(q)), podcasts(q),
+          audius('/users/search?query=' + encodeURIComponent(q)), audius('/playlists/search?query=' + encodeURIComponent(q))]);
         if (my !== reqId) return;
         const words = q.toLowerCase().split(/\s+/).filter(Boolean);
         const all = a.status === 'fulfilled' ? a.value.filter((t) => t.is_streamable !== false).map(fromAudius) : [];
         // Songs whose title or artist really contains what you typed come first.
         const hit = (t) => words.every((w) => (t.title + ' ' + t.artist).toLowerCase().includes(w));
         data = { full: [...all.filter(hit), ...all.filter((t) => !hit(t))].slice(0, 30), fullHits: all.filter(hit).length, audiusOk: a.status === 'fulfilled',
-          pv: d.value || [], st: r.value || [], pc: (p.value || []).slice(0, 12) };
+          pv: d.value || [], st: r.value || [], pc: (p.value || []).slice(0, 12),
+          ar: (us.value || []).slice(0, 10).map(fromUser).sort((x, y) => y.followers - x.followers), pls: (ps.value || []).slice(0, 10).map(fromPl) };
         lastSearch = { q, data };
       }
-      const { full, fullHits, pv, st, pc, audiusOk } = data;
+      const { full, fullHits, pv, st, pc, audiusOk, ar = [], pls = [] } = data;
       const exactArtist = pv.find((t) => t.artist.toLowerCase() === q.toLowerCase());
       const top = fullHits ? full[0] : exactArtist || pv[0] || full[0] || st[0] || pc[0];
       const F = [['all', 'All'], ['full', `Full songs (${full.length})`], ['pv', `Previews (${pv.length})`], ['st', `Radio (${st.length})`], ['pc', `Podcasts (${pc.length})`]];
@@ -292,6 +355,8 @@ async function view() {
           ${top.kind === 'preview' ? '<small style="white-space:normal;margin-top:4px">Big-label song: 30-second preview only. Full songs need a licence from the label.</small>' : ''}</span></button>
           <button class="more" data-l="s-top" data-i="0" aria-label="More">${I.dots}</button></div>`;
       }
+      if (sFilter === 'all' && ar.length) h += `<h2>Artists</h2>` + arcards(ar);
+      if (sFilter === 'all' && pls.length) h += `<h2>Playlists</h2>` + plcards(pls);
       if (audiusOk && !fullHits && sFilter === 'all') h += `<p class="sub" style="margin-top:12px">No full songs by “${esc(q)}”. Full songs come from independent artists on Audius; big-label artists are previews only.</p>`;
       h += block('full', 'Full songs', 'Independent artists on Audius', fullHits || sFilter === 'full' ? full : [], 's-full');
       h += block('pv', 'Previews', '30 seconds', pv, 's-pv');
@@ -317,13 +382,99 @@ async function view() {
       if (top.length) h += `<p class="sub">Top artists: ${top.map(esc).join(', ')}</p>`;
       h += `<div style="display:flex;justify-content:space-between;align-items:center"><h2>Playlists</h2><button class="btn" id="newpl">${I.plus.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"')} New</button></div>`;
       h += pls.length ? pls.map((p, i) => `<button class="row" data-pl="${i}" style="grid-template-columns:52px 1fr"><span class="ph">${I.list}</span><span class="t"><b>${esc(p.name)}</b><small>${p.tracks.length} song${p.tracks.length === 1 ? '' : 's'}</small></span></button>`).join('') : '<p class="msg">Create a playlist, then add songs from any song’s ••• menu.</p>';
+      h += `<div class="acts" style="margin-top:14px"><button class="btn p" data-go="wrapped">Your Wrapped</button><button class="btn" data-go="studio">Artist Studio</button><button class="btn" data-go="premium">${store.get('premium', false) ? 'Premium ✓' : 'Premium'}</button></div>`;
+      const fol = following(), sp = savedPl(), files = myFiles();
+      if (fol.length) h += `<h2>Artists you follow</h2>` + arcards(fol);
+      if (sp.length) h += `<h2>Saved playlists</h2>` + plcards(sp);
+      h += hrow('Your uploads & files', 'Add', 'data-go="studio"') + (files.length ? rows(await hydrateArt(files), 'files') : '<p class="msg">Upload your own songs in Artist Studio — they play right here.</p>');
       h += sec('Liked', '', liked, 'liked', 'Tap the heart in the player to like a song.');
       h += `<div style="display:flex;gap:8px;margin-top:18px"><button class="btn" id="libset">Settings</button>${me() ? '' : '<button class="btn p" id="libup">Create free account</button>'}</div>`;
       set(h);
     }
   } catch { set('<p class="msg">Couldn’t load. Check your internet connection and try again.</p>'); }
 }
+async function renderPage(pg, set, my) {
+  if (pg.type === 'artist') {
+    const [u, tr] = await Promise.all([audius('/users/' + encodeURIComponent(pg.id)), audius('/users/' + encodeURIComponent(pg.id) + '/tracks?sort=plays&limit=50')]);
+    if (my !== reqId) return;
+    const a = fromUser(Array.isArray(u) ? u[0] : u); const list = tr.filter((t) => t.is_streamable !== false).map(fromAudius);
+    const fol = following().some((x) => x.id === a.id);
+    set(`${backBtn()}<div class="phead round">${a.art ? `<img src="${esc(a.art)}" alt="">` : '<span class="ph">♪</span>'}<div><small>Artist${a.verified ? ' · <span class="vf">✓ Verified</span>' : ''}</small><h1>${esc(a.name)}</h1><small>${big(a.followers)} followers · ${a.tracks} songs${a.location ? ' · ' + esc(a.location) : ''}</small></div></div>
+      <div class="acts"><button class="btn p" id="pa-play">Play</button><button class="btn" id="pa-shuf">Shuffle</button><button class="btn" id="pa-fol">${fol ? 'Following ✓' : 'Follow'}</button></div>
+      ${a.bio ? `<p class="sub" style="white-space:pre-line">${esc(a.bio.slice(0, 400))}</p>` : ''}${sec('Popular', 'Full songs', list, 'artist', 'No songs yet.')}`);
+    $('pa-play').onclick = () => list.length && playFrom(list, 0);
+    $('pa-shuf').onclick = () => { if (list.length) { shuffle = true; $('shuf').classList.add('on'); playFrom(list, Math.floor(Math.random() * list.length)); } };
+    $('pa-fol').onclick = () => { let f = following(); f = f.some((x) => x.id === a.id) ? f.filter((x) => x.id !== a.id) : [a, ...f]; store.set('following', f); toast(f.some((x) => x.id === a.id) ? `Following ${a.name}` : 'Unfollowed'); view(); };
+  } else if (pg.type === 'apl') {
+    const [pl, tr] = await Promise.all([audius('/playlists/' + encodeURIComponent(pg.id)), audius('/playlists/' + encodeURIComponent(pg.id) + '/tracks')]);
+    if (my !== reqId) return;
+    const p = fromPl(Array.isArray(pl) ? pl[0] : pl); const list = tr.filter((t) => t.is_streamable !== false).map(fromAudius);
+    const saved = savedPl().some((x) => x.id === p.id);
+    set(`${backBtn()}<div class="phead">${p.art ? `<img src="${esc(p.art)}" alt="">` : '<span class="ph">♪</span>'}<div><small>Playlist</small><h1>${esc(p.name)}</h1><small>by ${esc(p.by)} · ${list.length} songs · ${mmss(list.reduce((n, t) => n + (t.dur || 0), 0))}</small></div></div>
+      <div class="acts"><button class="btn p" id="pp-play">Play</button><button class="btn" id="pp-shuf">Shuffle</button><button class="btn" id="pp-save">${saved ? 'Saved ✓' : 'Save'}</button></div>${rows(list, 'apl')}`);
+    $('pp-play').onclick = () => list.length && playFrom(list, 0);
+    $('pp-shuf').onclick = () => { if (list.length) { shuffle = true; $('shuf').classList.add('on'); playFrom(list, Math.floor(Math.random() * list.length)); } };
+    $('pp-save').onclick = () => { let sp = savedPl(); sp = sp.some((x) => x.id === p.id) ? sp.filter((x) => x.id !== p.id) : [p, ...sp]; store.set('savedpl', sp); toast(sp.some((x) => x.id === p.id) ? 'Saved to your library' : 'Removed'); view(); };
+  } else if (pg.type === 'chart') {
+    const time = pg.time || 'week';
+    const l = (await audius(`/tracks/trending?time=${time}&limit=100`)).filter((t) => t.is_streamable !== false).map(fromAudius);
+    if (my !== reqId) return;
+    set(`${backBtn()}<h1 style="margin:10px 0 0;font-size:28px">Top 100</h1><p class="sub">Most played full songs on Audius</p>${chipsHtml([['week', 'This week'], ['month', 'This month'], ['year', 'This year'], ['allTime', 'All time']], time, 'ct')}
+      <div class="acts"><button class="btn p" id="ch-play">Play all</button></div>${rows(l, 'chart')}`);
+    $('ch-play').onclick = () => l.length && playFrom(l, 0);
+    document.querySelectorAll('[data-ct]').forEach((c) => c.onclick = () => { pages[pages.length - 1] = page = { type: 'chart', time: c.dataset.ct }; view(); });
+  } else if (pg.type === 'premium') {
+    const on = store.get('premium', false);
+    const plans = [['Free', 'K0', ['Full songs from independent artists', 'Live radio and podcasts', 'Some ads in the full platform'], false],
+      ['Premium', 'K49 / month', ['No ads', 'Download songs for offline listening', 'Highest sound quality', 'Unlimited skips'], true],
+      ['Family', 'K79 / month', ['Premium for up to 6 people in one home', 'Each person keeps their own library'], false],
+      ['Student', 'K25 / month', ['All of Premium at a student price', 'Verified with a student email'], false]];
+    set(`${backBtn()}<h1 style="margin:10px 0 4px;font-size:30px">Movement01 Premium</h1><p class="sub">Pay with MTN, Airtel or Zamtel mobile money, or a card.</p>
+      ${plans.map(([n, pr, f, hot]) => `<div class="plan${hot ? ' hot' : ''}"><h3><span>${n}</span><span>${pr}</span></h3><ul>${f.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${n === 'Free' ? '' : `<button class="btn ${hot ? 'p' : ''}" data-plan="${n}">${on === n ? 'Your plan ✓' : `Choose ${n}`}</button>`}</div>`).join('')}
+      <p class="sub">Demo: no payment is taken and nothing is charged. In the full platform this opens mobile-money checkout.</p>`);
+    document.querySelectorAll('[data-plan]').forEach((b) => b.onclick = () => {
+      sheet(`<h3>${esc(b.dataset.plan)} — demo</h3><p class="sub">In the real app you’d now confirm on your phone with your mobile-money PIN. This demo just marks you as ${esc(b.dataset.plan)} so you can see how it looks.</p>
+        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn p" id="pl-ok" style="flex:1">Try it (no charge)</button><button class="btn" id="pl-no">Cancel</button></div>`);
+      $('pl-no').onclick = closeSheet; $('pl-ok').onclick = () => { store.set('premium', b.dataset.plan); closeSheet(); toast(`You’re on ${b.dataset.plan} (demo)`); drawWho(); view(); };
+    });
+  } else if (pg.type === 'studio') {
+    const files = await hydrateArt(myFiles());
+    set(`${backBtn()}<h1 style="margin:10px 0 4px;font-size:30px">Artist Studio</h1><p class="sub">Upload a song and it plays in the app straight away. In the demo it stays on this phone; in the full platform it goes out to every listener after review, and you earn from every play.</p>
+      <form id="up" class="tile" style="display:flex;flex-direction:column;gap:12px" novalidate>
+        <div class="field" style="margin:0"><label for="u-title">Song title</label><input type="text" id="u-title" maxlength="100" placeholder="e.g. Lusaka Nights"></div>
+        <div class="field" style="margin:0"><label for="u-artist">Artist name</label><input type="text" id="u-artist" maxlength="80" value="${esc(me()?.name || '')}"></div>
+        <div class="field" style="margin:0"><label for="u-genre">Genre</label><select id="u-genre" style="height:50px;border-radius:12px;background:var(--bg2);color:#fff;border:1px solid var(--line);padding:0 12px;font-size:16px">${['Afrobeats', 'Zambian Kalindula', 'Zed Hip Hop', 'Amapiano', 'Gospel', 'R&B', 'Dancehall', 'Rumba', 'Other'].map((g) => `<option>${g}</option>`).join('')}</select></div>
+        <div class="field" style="margin:0"><label for="u-audio">Audio file (MP3, M4A, WAV…)</label><input type="file" id="u-audio" accept="audio/*" style="height:auto;padding:10px 0"></div>
+        <div class="field" style="margin:0"><label for="u-cover">Cover picture (optional)</label><input type="file" id="u-cover" accept="image/*" style="height:auto;padding:10px 0"></div>
+        <span class="err" id="u-err" style="color:var(--red);font-size:14px"></span>
+        <button class="big p" id="u-go" style="height:50px;border-radius:999px;background:var(--blue);color:var(--navy);font-weight:700">Upload</button>
+      </form>
+      <h2>Quick add</h2><p class="sub">Already have music on your phone? Add several songs at once.</p>
+      <label class="btn" style="display:inline-grid;place-items:center">Choose songs<input type="file" id="u-many" accept="audio/*" multiple hidden></label>
+      ${sec('Your uploads & files', '', files, 'files', 'Nothing yet.')}
+      ${files.length ? '<button class="btn" id="u-clear" style="margin-top:8px">Remove all</button>' : ''}`);
+    const save = async (file, title, artist, genre, cover) => {
+      const id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())).replace(/-/g, '');
+      await blobPut('f-' + id, file); if (cover) await blobPut('c-' + id, cover);
+      const dur = await new Promise((res) => { const a = new Audio(); const u = URL.createObjectURL(file); a.preload = 'metadata'; a.onloadedmetadata = () => { res(a.duration || 0); URL.revokeObjectURL(u); }; a.onerror = () => { res(0); URL.revokeObjectURL(u); }; a.src = u; setTimeout(() => res(0), 4000); });
+      const t = { id: 'f' + id, kind: 'file', title, artist, genre, dur, fileKey: 'f-' + id, artKey: cover ? 'c-' + id : '', link: '' };
+      store.set('files', [t, ...myFiles()]);
+    };
+    $('up').onsubmit = async (e) => {
+      e.preventDefault(); const f = $('u-audio').files[0], title = $('u-title').value.trim(), artist = $('u-artist').value.trim();
+      $('u-err').textContent = !title ? 'Add the song title.' : !artist ? 'Add the artist name.' : !f ? 'Choose the audio file.' : !/^audio\//.test(f.type) && !/\.(mp3|m4a|aac|wav|flac|ogg|opus)$/i.test(f.name) ? 'That isn’t an audio file.' : f.size > 80e6 ? 'That file is over 80 MB.' : '';
+      if ($('u-err').textContent) return;
+      $('u-go').disabled = true; $('u-go').textContent = 'Uploading…';
+      try { await save(f, title, artist, $('u-genre').value, $('u-cover').files[0] || null); toast('Uploaded — it’s in your library'); view(); }
+      catch { $('u-err').textContent = 'Couldn’t save it — your phone may be out of space.'; $('u-go').disabled = false; $('u-go').textContent = 'Upload'; }
+    };
+    $('u-many').onchange = async (e) => { const fs = [...e.target.files]; for (const f of fs) await save(f, f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' '), me()?.name || 'My music', 'Other', null); toast(`Added ${fs.length} song${fs.length === 1 ? '' : 's'}`); view(); };
+    const c = $('u-clear'); if (c) c.onclick = async () => { for (const t of myFiles()) { await blobDel(t.fileKey); if (t.artKey) await blobDel(t.artKey); } store.set('files', []); toast('Removed'); view(); };
+  }
+}
 function bindWarn() { const b = $('setkey'); if (b) b.onclick = settings; const n = $('newpl'); if (n) n.onclick = newPlaylist;
+  const pb = $('pback'); if (pb) pb.onclick = () => { pages.pop(); page = pages[pages.length - 1] || null; view(); };
   const ls = $('libset'); if (ls) ls.onclick = settings; const lu = $('libup'); if (lu) lu.onclick = () => authScreen('signup'); }
 function openPlaylist(i) {
   const p = store.get('pls', [])[i]; if (!p) return;
@@ -336,17 +487,24 @@ function openPlaylist(i) {
 const au = $('au');
 let queue = [], pos = -1, shuffle = false, repeat = false, speed = 1, sleepAt = 0, sleepEnd = false;
 function playFrom(list, i) { queue = list.slice(); pos = i; load(); }
-function load() {
+let fileUrl = null;
+async function load() {
   const t = queue[pos]; if (!t) return;
-  au.src = streamUrl(t); au.playbackRate = t.kind === 'podcast' ? speed : 1; au.play().catch(() => {});
+  if (fileUrl) { URL.revokeObjectURL(fileUrl); fileUrl = null; }
+  if (t.kind === 'file') { const b = await blobGet(t.fileKey); if (!b) { toast('That file is no longer on this phone'); return; } fileUrl = URL.createObjectURL(b); au.src = fileUrl; }
+  else au.src = streamUrl(t); au.playbackRate = t.kind === 'podcast' ? speed : 1; au.play().catch(() => {});
   ui(); markRows(); remember(t);
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: 'Movement01 Music',
-    artwork: t.art ? [{ src: t.art, sizes: '480x480' }] : [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] });
+    artwork: t.art && !t.art.startsWith('blob:') ? [{ src: t.art, sizes: '480x480' }] : [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] });
 }
 function remember(t) {
   let r = store.get('recent', []).filter((x) => x.id !== t.id); r.unshift(t); store.set('recent', r.slice(0, 30));
   const st = store.get('stats', {}); const mo = new Date().toISOString().slice(0, 7);
-  if (st.month !== mo) { st.month = mo; st.secs = 0; st.plays = 0; st.artists = {}; }
+  if (st.month !== mo) { st.month = mo; st.secs = 0; st.plays = 0; st.artists = {}; st.songs = {}; st.genres = {}; }
+  st.songs = st.songs || {}; st.genres = st.genres || {};
+  if (t.kind !== 'radio') { const k = st.songs[t.id] || { t: t.title, a: t.artist, n: 0 }; k.n++; st.songs[t.id] = k; }
+  if (t.genre) st.genres[t.genre] = (st.genres[t.genre] || 0) + 1;
+  const yr = store.get('year', {}); const y = String(new Date().getFullYear()); yr[y] = (yr[y] || 0) + 1; store.set('year', yr);
   st.plays = (st.plays || 0) + 1; st.artists = st.artists || {}; if (t.kind !== 'radio') st.artists[t.artist] = (st.artists[t.artist] || 0) + 1; store.set('stats', st);
 }
 function step(d) {
@@ -406,8 +564,12 @@ function trackMenu(t) {
     <button class="opt" id="o-next">${I.next2}Play next</button>
     <button class="opt" id="o-q">${I.list}Add to queue</button>
     ${t.kind !== 'radio' ? `<button class="opt" id="o-pl">${I.plus}Add to playlist</button>` : ''}
+    ${t.uid ? `<button class="opt" id="o-art">${I.mic}Go to artist</button>` : ''}
+    ${t.kind === 'file' ? `<button class="opt" id="o-del" style="color:var(--red)">${I.list}Remove from this phone</button>` : ''}
     <button class="opt" id="o-share">${I.share}Share</button>
     ${t.link ? `<a class="opt" href="${esc(t.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${I.link}Open on ${t.kind === 'full' ? 'Audius' : t.kind === 'preview' ? 'Deezer' : 'their site'}</a>` : ''}`);
+  const oa = $('o-art'); if (oa) oa.onclick = () => { closeSheet(); $('full').classList.remove('show'); openPage({ type: 'artist', id: t.uid }); };
+  const od = $('o-del'); if (od) od.onclick = async () => { await blobDel(t.fileKey); if (t.artKey) await blobDel(t.artKey); store.set('files', myFiles().filter((x) => x.id !== t.id)); closeSheet(); toast('Removed'); view(); };
   $('o-next').onclick = () => { if (!queue.length) playFrom([t], 0); else queue.splice(pos + 1, 0, t); closeSheet(); toast('Plays next'); };
   $('o-q').onclick = () => { if (!queue.length) playFrom([t], 0); else queue.push(t); closeSheet(); toast('Added to queue'); };
   $('o-share').onclick = async () => { closeSheet(); const text = `${t.title} — ${t.artist}`; try { if (navigator.share) await navigator.share({ title: text, text: text + ' 🎧 on Movement01 Music', url: t.link || location.href }); else { await navigator.clipboard.writeText(`${text} ${t.link || location.href}`); toast('Link copied'); } } catch {} };
@@ -549,15 +711,19 @@ function profile() {
   const st = store.get('stats', {}), liked = store.get('liked', []).length, pls = store.get('pls', []).length;
   const shown = u.login.includes('@') ? u.login : u.login.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3');
   sheet(`<div class="prof"><span class="avatar">${esc(initials(u.name))}</span><div><h3 style="margin:0">${esc(u.name)}</h3><p class="sub" style="margin:2px 0 0">${esc(shown)}</p></div></div>
-    <div class="grid2"><div class="tile"><b>Free</b><small>plan · member since ${new Date(u.created).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</small></div>
+    <div class="grid2"><div class="tile"><b>${esc(store.get('premium', false) || 'Free')}</b><small>plan · member since ${new Date(u.created).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</small></div>
     <div class="tile"><b>${Math.round((st.secs || 0) / 60)}</b><small>minutes this month</small></div>
     <div class="tile"><b>${liked}</b><small>liked</small></div><div class="tile"><b>${pls}</b><small>playlists</small></div></div>
     <button class="opt" id="p-name">${I.list}Change name</button>
+    <button class="opt" id="p-prem">${I.heart}Premium plans</button>
+    <button class="opt" id="p-wr">${I.list}Your Wrapped</button>
     <button class="opt" id="p-gen">${I.heart}Favourite music</button>
     <button class="opt" id="p-set">${I.gear}Settings</button>
     <button class="opt" id="p-out">${I.next2}Sign out</button>
     <button class="opt" id="p-del" style="color:var(--red)">Delete account</button>
     <p class="sub" style="margin-top:8px">Demo account, saved on this phone only.</p>`);
+  $('p-prem').onclick = () => { closeSheet(); openPage({ type: 'premium' }); };
+  $('p-wr').onclick = () => { closeSheet(); wrapped(); };
   $('p-gen').onclick = () => { closeSheet(); authScreen('genres', { edit: true }); };
   $('p-set').onclick = settings;
   $('p-name').onclick = () => {
@@ -576,6 +742,32 @@ function profile() {
   };
 }
 
+// ================= Wrapped =================
+function wrapped() {
+  const st = store.get('stats', {}); const songs = Object.values(st.songs || {}).sort((a, b) => b.n - a.n).slice(0, 5);
+  const arts = Object.entries(st.artists || {}).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n]) => n);
+  const mins = Math.round((st.secs || 0) / 60), g = Object.entries(st.genres || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!st.plays) { toast('Play some music first — your Wrapped builds as you listen'); return; }
+  const persona = arts.length >= 5 ? ['The Explorer', 'You hop between artists and always find something new.'] : songs[0]?.n >= 5 ? ['The Day-One Fan', `“${songs[0].t}” had you on repeat.`] : ['The Vibe Keeper', 'Your music keeps every day moving.'];
+  const name = me()?.name.split(' ')[0];
+  const slides = [
+    ['#0f2a52', '#1e1b4b', `<small>Movement01 Music</small><h1>${name ? esc(name) + '’s' : 'Your'} month in music</h1><p>Tap to continue.</p>`],
+    ['#00838f', '#0b1322', `<small>You listened for</small><h1 style="font-size:84px">${mins}</h1><p>minutes, across ${st.plays} plays.</p>`],
+    ['#be123c', '#1e1b4b', `<small>Your top artists</small><ol>${arts.map((a) => `<li>${esc(a)}</li>`).join('')}</ol>`],
+    ['#065f46', '#0b1322', `<small>Your top songs</small><ol>${songs.map((x) => `<li>${esc(x.t)} <span style="opacity:.7;font-weight:500">· ${x.n} plays</span></li>`).join('')}</ol>`],
+    ...(g ? [['#b45309', '#1f2937', `<small>Your sound</small><h1>${esc(g)}</h1>`]] : []),
+    ['#a855f7', '#0e7490', `<small>Your listening personality</small><h1>${persona[0]}</h1><p>${esc(persona[1])}</p><button class="btn p" id="wr-share" style="margin-top:18px">Share my Wrapped</button>`],
+  ];
+  let i = 0; const W = $('wr');
+  const draw = () => { const [c1, c2, body] = slides[i]; W.style.background = `linear-gradient(160deg,${c1},${c2})`;
+    W.innerHTML = `<div class="bars">${slides.map((_, k) => `<span class="${k <= i ? 'on' : ''}"></span>`).join('')}</div><button class="ib x" id="wr-x" aria-label="Close">✕</button><div>${body}</div>`;
+    $('wr-x').onclick = (e) => { e.stopPropagation(); W.classList.remove('show'); };
+    const sh = $('wr-share'); if (sh) sh.onclick = async (e) => { e.stopPropagation(); const text = `My month on Movement01 Music 🎧 ${mins} minutes · Top artist: ${arts[0] || '—'} · Top song: ${songs[0]?.t || '—'} · I’m “${persona[0]}”`;
+      try { if (navigator.share) await navigator.share({ text, url: location.href }); else { await navigator.clipboard.writeText(text + ' ' + location.href); toast('Copied — paste it in WhatsApp'); } } catch {} }; };
+  W.onclick = (e) => { if (e.clientX < innerWidth / 3) i = Math.max(0, i - 1); else if (i < slides.length - 1) i++; else { W.classList.remove('show'); return; } draw(); };
+  W.classList.add('show'); draw();
+}
+
 // ================= events =================
 $('mnext').innerHTML = I.next; $('prev').innerHTML = I.prev; $('next').innerHTML = I.next;
 $('close').innerHTML = I.down; $('fmore').innerHTML = I.dots; $('shuf').innerHTML = I.shuf; $('rep').innerHTML = I.rep; playing();
@@ -583,6 +775,8 @@ $('mplay').onclick = toggle; $('fplay').onclick = toggle; $('mnext').onclick = (
 $('prev').onclick = () => (au.currentTime > 4 && queue[pos]?.kind !== 'radio' ? (au.currentTime = 0) : step(-1));
 $('mopen').onclick = $('mimg').onclick = () => $('full').classList.add('show');
 $('close').onclick = () => $('full').classList.remove('show');
+$('fa').style.cursor = 'pointer';
+$('fa').onclick = () => { const t = queue[pos]; if (t?.uid) { $('full').classList.remove('show'); openPage({ type: 'artist', id: t.uid }); } };
 $('fmore').onclick = () => queue[pos] && trackMenu(queue[pos]);
 $('shuf').onclick = () => { shuffle = !shuffle; $('shuf').classList.toggle('on', shuffle); toast(shuffle ? 'Shuffle on' : 'Shuffle off'); };
 $('rep').onclick = () => { repeat = !repeat; $('rep').classList.toggle('on', repeat); toast(repeat ? 'Repeat this song' : 'Repeat off'); };
@@ -596,10 +790,14 @@ $('main').addEventListener('click', (e) => {
   const h = e.target.closest('[data-h]'); if (h) { homeChip = h.dataset.h; view(); return; }
   const sf = e.target.closest('[data-sf]'); if (sf) { sFilter = sf.dataset.sf; view(); return; }
   const p = e.target.closest('[data-p]'); if (p && tab === 'pods') { store.set('podq', p.dataset.p); view(); return; }
-  const pp = e.target.closest('[data-pl]'); if (pp) openPlaylist(+pp.dataset.pl);
+  const pp = e.target.closest('[data-pl]'); if (pp) { openPlaylist(+pp.dataset.pl); return; }
+  const ap = e.target.closest('[data-apl]'); if (ap) { openPage({ type: 'apl', id: ap.dataset.apl }); return; }
+  const ar = e.target.closest('[data-ar]'); if (ar) { openPage({ type: 'artist', id: ar.dataset.ar }); return; }
+  const go = e.target.closest('[data-go]'); if (go) { if (go.dataset.go === 'wrapped') wrapped(); else openPage({ type: go.dataset.go }); return; }
+  const tb = e.target.closest('[data-t]'); if (tb) { tab = tb.dataset.t; pages = []; page = null; window.scrollTo(0, 0); view(); }
 });
-$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; window.scrollTo(0, 0); if (tab === 'search') $('q').focus(); view(); });
-$('f').addEventListener('submit', (e) => { e.preventDefault(); $('q').blur(); tab = 'search'; sFilter = 'all'; lastSearch = { q: '', data: null }; window.scrollTo(0, 0); view(); });
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; pages = []; page = null; window.scrollTo(0, 0); if (tab === 'search') $('q').focus(); view(); });
+$('f').addEventListener('submit', (e) => { e.preventDefault(); $('q').blur(); tab = 'search'; pages = []; page = null; sFilter = 'all'; lastSearch = { q: '', data: null }; window.scrollTo(0, 0); view(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSheet(); $('full').classList.remove('show'); } });
 
 drawWho();
