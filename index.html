@@ -21,7 +21,7 @@ input,select{font:inherit}
 a{color:var(--blue)}
 header{position:sticky;top:0;z-index:5;background:rgba(11,27,46,.95);backdrop-filter:blur(12px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px}
-.brand img{width:34px;height:34px;border-radius:9px}
+.brand img{width:34px;height:34px;border-radius:9px;box-shadow:0 0 0 1px #2B4A6B}
 .brand b{font-size:18px}.brand small{display:block;font-size:10px;letter-spacing:.38em;color:var(--blue);font-weight:700}
 .brand .ib{margin-left:auto}
 form.s{display:flex;gap:8px;margin-top:10px}
@@ -216,6 +216,8 @@ async function audius(path) {
 const fromAudius = (t) => ({ id: 'a' + t.id, kind: 'full', title: t.title, artist: t.user?.name || 'Unknown', uid: t.user?.id, dur: t.duration, genre: t.genre,
   art: t.artwork?.['480x480'] || t.artwork?.['150x150'] || '', link: t.permalink ? 'https://audius.co' + t.permalink : 'https://audius.co',
   url: `${AUD}/tracks/${t.id}/stream?app_name=${APP}`, aid: t.id });
+// Some Audius artists sell their songs: those only stream a 30-second preview unless bought. Leave them out.
+const playable = (t) => t.is_streamable !== false && !t.is_stream_gated && !t.stream_conditions && !t.is_unlisted;
 const pic = (o, k = '480x480') => (o && (o[k] || o['480x480'] || o['150x150'] || o['1000x1000'])) || '';
 const fromUser = (u) => ({ id: u.id, name: u.name, handle: u.handle, art: pic(u.profile_picture), followers: u.follower_count || 0, tracks: u.track_count || 0, verified: !!u.is_verified, location: u.location || '', bio: u.bio || '' });
 const fromPl = (p) => ({ id: p.id, name: p.playlist_name, by: p.user?.name || '', art: pic(p.artwork), count: p.track_count || (p.tracks || []).length || 0 });
@@ -272,7 +274,7 @@ function rows(list, key) {
     <button class="more" data-l="${esc(key)}" data-i="${i}" aria-label="More for ${esc(t.title)}">${I.dots}</button></div>`).join('');
 }
 const sec = (title, sub, list, key, empty = 'Nothing found.') => `<h2>${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${list.length ? rows(list, key) : `<p class="msg">${esc(empty)}</p>`}`;
-const keyNotice = () => `<div class="warn"><b>Full songs need a free Audius key.</b> Without it you’ll only hear 30-second previews, live radio and podcasts. <button id="setkey">Add the key</button></div>`;
+const keyNotice = () => `<div class="warn"><b>Full songs aren’t connected right now</b>, so you’re hearing 30-second previews. <button id="setkey">Check why</button><br><small style="opacity:.85;overflow-wrap:anywhere">Audius answered: ${esc(audiusLast || 'nothing (blocked or offline)')}</small></div>`;
 const chipsHtml = (items, on, attr) => `<div class="chips">${items.map(([k, l]) => `<button class="chip${k === on ? ' on' : ''}" data-${attr}="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
 
 let homeChip = 'trend', sFilter = 'all', lastSearch = { q: '', data: null };
@@ -307,9 +309,9 @@ async function view() {
       const files = myFiles();
       if (files.length) h += hrow('Your uploads', 'Studio', 'data-go="studio"') + tcards(await hydrateArt(files.slice(0, 10)), 'files');
       if (tr.status === 'fulfilled') {
-        const l = tr.value.filter((t) => t.is_streamable !== false).map(fromAudius);
+        const l = tr.value.filter(playable).map(fromAudius);
         const name = homeChip === 'trend' ? 'Trending this week' : `${homeChip[0].toUpperCase() + homeChip.slice(1)} — full songs`;
-        h += hrow(name, homeChip === 'trend' ? 'See chart' : '', 'data-go="chart"') + `<p class="sub">Independent artists · full songs</p>` + rows(l.slice(0, 8), 'home');
+        h += hrow(name, homeChip === 'trend' ? 'See chart' : '', 'data-go="chart"') + `<p class="sub">Independent artists · full songs · <span style="color:#7EE0A8">● connected</span></p>` + rows(l.slice(0, 8), 'home');
       } else {
         const p = await deezer(homeChip === 'trend' ? 'afrobeats' : homeChip).catch(() => []);
         h += keyNotice() + sec('Previews', '30-second clips', p, 'home', 'Couldn’t load music. Check your connection.');
@@ -328,7 +330,7 @@ async function view() {
           audius('/users/search?query=' + encodeURIComponent(q)), audius('/playlists/search?query=' + encodeURIComponent(q))]);
         if (my !== reqId) return;
         const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-        const all = a.status === 'fulfilled' ? a.value.filter((t) => t.is_streamable !== false).map(fromAudius) : [];
+        const all = a.status === 'fulfilled' ? a.value.filter(playable).map(fromAudius) : [];
         // Songs whose title or artist really contains what you typed come first.
         const hit = (t) => words.every((w) => (t.title + ' ' + t.artist).toLowerCase().includes(w));
         data = { full: [...all.filter(hit), ...all.filter((t) => !hit(t))].slice(0, 30), fullHits: all.filter(hit).length, audiusOk: a.status === 'fulfilled',
@@ -397,7 +399,7 @@ async function renderPage(pg, set, my) {
   if (pg.type === 'artist') {
     const [u, tr] = await Promise.all([audius('/users/' + encodeURIComponent(pg.id)), audius('/users/' + encodeURIComponent(pg.id) + '/tracks?sort=plays&limit=50')]);
     if (my !== reqId) return;
-    const a = fromUser(Array.isArray(u) ? u[0] : u); const list = tr.filter((t) => t.is_streamable !== false).map(fromAudius);
+    const a = fromUser(Array.isArray(u) ? u[0] : u); const list = tr.filter(playable).map(fromAudius);
     const fol = following().some((x) => x.id === a.id);
     set(`${backBtn()}<div class="phead round">${a.art ? `<img src="${esc(a.art)}" alt="">` : '<span class="ph">♪</span>'}<div><small>Artist${a.verified ? ' · <span class="vf">✓ Verified</span>' : ''}</small><h1>${esc(a.name)}</h1><small>${big(a.followers)} followers · ${a.tracks} songs${a.location ? ' · ' + esc(a.location) : ''}</small></div></div>
       <div class="acts"><button class="btn p" id="pa-play">Play</button><button class="btn" id="pa-shuf">Shuffle</button><button class="btn" id="pa-fol">${fol ? 'Following ✓' : 'Follow'}</button></div>
@@ -408,7 +410,7 @@ async function renderPage(pg, set, my) {
   } else if (pg.type === 'apl') {
     const [pl, tr] = await Promise.all([audius('/playlists/' + encodeURIComponent(pg.id)), audius('/playlists/' + encodeURIComponent(pg.id) + '/tracks')]);
     if (my !== reqId) return;
-    const p = fromPl(Array.isArray(pl) ? pl[0] : pl); const list = tr.filter((t) => t.is_streamable !== false).map(fromAudius);
+    const p = fromPl(Array.isArray(pl) ? pl[0] : pl); const list = tr.filter(playable).map(fromAudius);
     const saved = savedPl().some((x) => x.id === p.id);
     set(`${backBtn()}<div class="phead">${p.art ? `<img src="${esc(p.art)}" alt="">` : '<span class="ph">♪</span>'}<div><small>Playlist</small><h1>${esc(p.name)}</h1><small>by ${esc(p.by)} · ${list.length} songs · ${mmss(list.reduce((n, t) => n + (t.dur || 0), 0))}</small></div></div>
       <div class="acts"><button class="btn p" id="pp-play">Play</button><button class="btn" id="pp-shuf">Shuffle</button><button class="btn" id="pp-save">${saved ? 'Saved ✓' : 'Save'}</button></div>${rows(list, 'apl')}`);
@@ -417,7 +419,7 @@ async function renderPage(pg, set, my) {
     $('pp-save').onclick = () => { let sp = savedPl(); sp = sp.some((x) => x.id === p.id) ? sp.filter((x) => x.id !== p.id) : [p, ...sp]; store.set('savedpl', sp); toast(sp.some((x) => x.id === p.id) ? 'Saved to your library' : 'Removed'); view(); };
   } else if (pg.type === 'chart') {
     const time = pg.time || 'week';
-    const l = (await audius(`/tracks/trending?time=${time}&limit=100`)).filter((t) => t.is_streamable !== false).map(fromAudius);
+    const l = (await audius(`/tracks/trending?time=${time}&limit=100`)).filter(playable).map(fromAudius);
     if (my !== reqId) return;
     set(`${backBtn()}<h1 style="margin:10px 0 0;font-size:28px">Top 100</h1><p class="sub">Most played full songs on Audius</p>${chipsHtml([['week', 'This week'], ['month', 'This month'], ['year', 'This year'], ['allTime', 'All time']], time, 'ct')}
       <div class="acts"><button class="btn p" id="ch-play">Play all</button></div>${rows(l, 'chart')}`);
@@ -534,6 +536,12 @@ au.addEventListener('ended', () => { if (repeat) { au.currentTime = 0; au.play()
 let fails = 0;
 au.addEventListener('error', () => { const t = queue[pos]; toast(t?.kind === 'radio' ? 'This station isn’t streaming right now' : 'Couldn’t play that one — skipping'); if (queue.length > 1 && ++fails < 5) setTimeout(() => step(1), 900); });
 au.addEventListener('playing', () => { fails = 0; });
+au.addEventListener('loadedmetadata', () => {
+  const t = queue[pos];
+  if (t?.kind === 'full' && isFinite(au.duration) && au.duration <= 31 && t.dur > 45) {
+    toast('Audius only sent a 30-second preview of this song'); audiusLast = `Preview only: “${t.title}” came as ${Math.round(au.duration)}s of ${Math.round(t.dur)}s`;
+  }
+});
 let dragging = false, lastT = 0;
 au.addEventListener('timeupdate', () => {
   const d = isFinite(au.duration) ? au.duration : (queue[pos]?.dur || 0), c = au.currentTime;
