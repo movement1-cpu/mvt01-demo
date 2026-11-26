@@ -6,6 +6,7 @@ Open on any phone: **https://movement1-cpu.github.io/mvt01-demo/**
 - **30-second previews** of big releases from Deezer.
 - **Live radio** — Zambian stations first — from the community Radio Browser directory.
 - **Podcasts** — full episodes from the Apple Podcasts directory, with speed control.
+- **Accounts**: sign up with a Zambian mobile number or email, log in, pick favourite music, profile, sign out, delete. Demo accounts are saved on the phone only (password hashed with PBKDF2); real accounts come with the full platform.
 - Library: liked songs, playlists, recently played and monthly listening stats (saved on the phone).
 - Player: queue, play next, shuffle, repeat, sleep timer, share, lock-screen controls. Installable ("Add to Home screen").
 
