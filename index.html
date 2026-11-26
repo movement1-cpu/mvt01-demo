@@ -179,13 +179,13 @@ const APP = 'Movement01MusicDemo';
 const DEFAULT_AUDIUS_KEY = 'Fs6hvtzUDmZX8vFKJ2N3a7Xk2XU18e3HxCLtzHQ7h3H7';
 const audiusKey = () => store.get('audiusKey', '') || DEFAULT_AUDIUS_KEY;
 const AUD = 'https://api.audius.co/v1';
-let audiusDown = false;
+let audiusDown = false, audiusLast = '';
 const aq = () => `app_name=${APP}` + (audiusKey() ? `&api_key=${encodeURIComponent(audiusKey())}` : '');
 async function audius(path) {
   const r = await fetch(`${AUD}${path}${path.includes('?') ? '&' : '?'}${aq()}`, audiusKey() ? { headers: { 'x-api-key': audiusKey() } } : {})
     .catch(() => fetch(`${AUD}${path}${path.includes('?') ? '&' : '?'}${aq()}`));
-  if (!r.ok) { audiusDown = true; throw new Error('audius ' + r.status); }
-  audiusDown = false;
+  if (!r.ok) { audiusDown = true; audiusLast = `HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`; throw new Error('audius ' + r.status); }
+  audiusDown = false; audiusLast = 'OK';
   return (await r.json()).data || [];
 }
 const fromAudius = (t) => ({ id: 'a' + t.id, kind: 'full', title: t.title, artist: t.user?.name || 'Unknown', dur: t.duration,
@@ -236,7 +236,7 @@ const sec = (title, sub, list, key, empty = 'Nothing found.') => `<h2>${esc(titl
 const keyNotice = () => `<div class="warn"><b>Full songs need a free Audius key.</b> Without it you’ll only hear 30-second previews, live radio and podcasts. <button id="setkey">Add the key</button></div>`;
 const chipsHtml = (items, on, attr) => `<div class="chips">${items.map(([k, l]) => `<button class="chip${k === on ? ' on' : ''}" data-${attr}="${esc(k)}">${esc(l)}</button>`).join('')}</div>`;
 
-let homeChip = 'trend';
+let homeChip = 'trend', sFilter = 'all', lastSearch = { q: '', data: null };
 async function view() {
   const my = ++reqId; const m = $('main'); drawTabs();
   const set = (h) => { if (my === reqId) { m.innerHTML = h; bindWarn(); } };
@@ -260,18 +260,46 @@ async function view() {
     } else if (tab === 'search') {
       const q = $('q').value.trim();
       if (!q) { set('<p class="msg">Search for songs, artists, radio stations or podcasts.</p>'); return; }
-      const [a, d, r, p] = await Promise.allSettled([audius('/tracks/search?query=' + encodeURIComponent(q)), deezer(q),
-        stations('stations/search?limit=10&hidebroken=true&order=clickcount&reverse=true&name=' + encodeURIComponent(q)), podcasts(q)]);
-      if (my !== reqId) return;
-      const full = a.status === 'fulfilled' ? a.value.filter((t) => t.is_streamable !== false).slice(0, 25).map(fromAudius) : [];
-      const pv = d.value || [], st = r.value || [], pc = (p.value || []).slice(0, 10);
-      let h = a.status === 'rejected' ? keyNotice() : '';
-      if (full.length) h += sec('Full songs', 'Independent artists on Audius', full, 's-full');
-      if (pv.length) h += sec('Previews', '30-second clips — big-label songs play in full only after a licence deal', pv, 's-pv');
-      if (st.length) h += sec('Radio stations', 'Live', st, 's-rad');
-      if (pc.length) h += sec('Podcast episodes', 'Full episodes', pc, 's-pod');
+      let data = lastSearch.q === q ? lastSearch.data : null;
+      if (!data) {
+        const [a, d, r, p] = await Promise.allSettled([audius('/tracks/search?query=' + encodeURIComponent(q)), deezer(q),
+          stations('stations/search?limit=10&hidebroken=true&order=clickcount&reverse=true&name=' + encodeURIComponent(q)), podcasts(q)]);
+        if (my !== reqId) return;
+        const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+        const all = a.status === 'fulfilled' ? a.value.filter((t) => t.is_streamable !== false).map(fromAudius) : [];
+        // Songs whose title or artist really contains what you typed come first.
+        const hit = (t) => words.every((w) => (t.title + ' ' + t.artist).toLowerCase().includes(w));
+        data = { full: [...all.filter(hit), ...all.filter((t) => !hit(t))].slice(0, 30), fullHits: all.filter(hit).length, audiusOk: a.status === 'fulfilled',
+          pv: d.value || [], st: r.value || [], pc: (p.value || []).slice(0, 12) };
+        lastSearch = { q, data };
+      }
+      const { full, fullHits, pv, st, pc, audiusOk } = data;
+      const exactArtist = pv.find((t) => t.artist.toLowerCase() === q.toLowerCase());
+      const top = fullHits ? full[0] : exactArtist || pv[0] || full[0] || st[0] || pc[0];
+      const F = [['all', 'All'], ['full', `Full songs (${full.length})`], ['pv', `Previews (${pv.length})`], ['st', `Radio (${st.length})`], ['pc', `Podcasts (${pc.length})`]];
+      let h = `<p class="sub" style="margin:12px 0 0">Results for <b style="color:#fff">“${esc(q)}”</b></p>` + chipsHtml(F.filter(([k], i) => i === 0 || { full, pv, st, pc }[k].length), sFilter, 'sf');
+      if (!audiusOk) h += keyNotice();
+      const block = (k, title, sub, list, key) => {
+        if (!list.length) return '';
+        if (sFilter === 'all') return `<h2>${esc(title)}</h2>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${rows(list.slice(0, 4), key)}${list.length > 4 ? `<button class="btn" data-sf="${k}" style="margin:4px 0 8px">See all ${list.length}</button>` : ''}`;
+        return sFilter === k ? sec(title, sub, list, key) : '';
+      };
+      if (sFilter === 'all' && top) {
+        lists['s-top'] = [top];
+        h += `<h2>Top result</h2><div class="row" style="background:var(--card);grid-template-columns:72px 1fr auto;padding:12px"><button style="display:contents" class="pl" data-l="s-top" data-i="0">
+          ${top.art ? `<img src="${esc(top.art)}" alt="" style="width:72px;height:72px">` : '<span class="ph" style="width:72px;height:72px">♪</span>'}
+          <span class="t"><b style="font-size:17px">${esc(top.title)}</b><small>${TAG[top.kind]}${esc(top.artist)}</small>
+          ${top.kind === 'preview' ? '<small style="white-space:normal;margin-top:4px">Big-label song: 30-second preview only. Full songs need a licence from the label.</small>' : ''}</span></button>
+          <button class="more" data-l="s-top" data-i="0" aria-label="More">${I.dots}</button></div>`;
+      }
+      if (audiusOk && !fullHits && sFilter === 'all') h += `<p class="sub" style="margin-top:12px">No full songs by “${esc(q)}”. Full songs come from independent artists on Audius; big-label artists are previews only.</p>`;
+      h += block('full', 'Full songs', 'Independent artists on Audius', fullHits || sFilter === 'full' ? full : [], 's-full');
+      h += block('pv', 'Previews', '30 seconds', pv, 's-pv');
+      h += block('st', 'Radio stations', 'Live', st, 's-rad');
+      h += block('pc', 'Podcast episodes', 'Full episodes', pc, 's-pod');
       h += `<p class="sub" style="margin-top:16px">Can’t find it? <a href="https://music.youtube.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Look on YouTube Music</a></p>`;
       set(full.length || pv.length || st.length || pc.length ? h : h + `<p class="msg">Nothing found for “${esc(q)}”.</p>`);
+      window.scrollTo(0, 0);
     } else if (tab === 'radio') {
       const [zm, af] = await Promise.allSettled([stations('stations/bycountrycodeexact/ZM?hidebroken=true&order=clickcount&reverse=true&limit=60'),
         stations('stations/search?tag=afrobeats&hidebroken=true&order=clickcount&reverse=true&limit=25')]);
@@ -402,9 +430,21 @@ function settings() {
     <p class="sub">Free from <a href="https://api.audius.co/plans" target="_blank" rel="noopener">api.audius.co/plans</a> (sign in with a free Audius account, then “Create API Key”). It unlocks full songs. Paste only the API key — never the secret.</p>
     <input type="text" id="akey" value="${esc(store.get('audiusKey', ''))}" placeholder="Paste your API key" autocomplete="off" spellcheck="false">
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn p" id="ksave" style="flex:1">Save</button><button class="btn" id="kclose">Close</button></div>
-    <p class="sub" style="margin-top:16px">${audiusKey() ? 'A key is set.' : 'No key set yet.'} ${audiusDown ? 'Full songs aren’t loading right now.' : ''}</p>
+    <button class="btn" id="ktest" style="margin-top:12px;width:100%">Check full songs</button>
+    <p class="sub" id="kres" style="margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere">${audiusKey() ? 'A key is set' + (store.get('audiusKey', '') ? ' (yours, on this phone).' : ' (built in).') : 'No key set yet.'}</p>
     <p class="sub">This is a demo of Movement01 Music. Full songs: Audius · Previews: Deezer · Radio: Radio Browser · Podcasts: Apple Podcasts directory. Lyrics, song recognition, artist uploads and payments are in the full platform.</p>`);
   $('kclose').onclick = closeSheet;
+  $('ktest').onclick = async () => {
+    $('kres').textContent = 'Checking…';
+    let list = null; try { list = await audius('/tracks/trending?limit=1'); } catch {}
+    if (!list) { $('kres').textContent = `Audius didn’t give us songs.
+Answer: ${audiusLast || 'no answer (blocked or offline)'}`; return; }
+    const t = fromAudius(list[0]); const probe = new Audio(); probe.preload = 'metadata'; probe.muted = true;
+    const ok = await new Promise((res) => { probe.onloadedmetadata = () => res(probe.duration); probe.onerror = () => res(0); probe.src = streamUrl(t); setTimeout(() => res(-1), 12000); });
+    probe.src = '';
+    $('kres').textContent = ok > 31 ? `Full songs work ✓ (“${t.title}” is ${mmss(ok)} long)` : ok > 0 ? `Audius only sent ${Math.round(ok)} seconds of “${t.title}”.` : ok === 0 ? `Search works, but the song file was refused.
+Link: ${streamUrl(t).replace(/api_key=[^&]+/, 'api_key=…')}` : 'Search works, but the song file didn’t load in 12 seconds.';
+  };
   $('ksave').onclick = () => { store.set('audiusKey', $('akey').value.trim()); closeSheet(); toast('Saved'); view(); };
 }
 function queueSheet() {
@@ -554,11 +594,12 @@ $('main').addEventListener('click', (e) => {
   const pl = e.target.closest('.pl'); if (pl) { playFrom(lists[pl.dataset.l], +pl.dataset.i); return; }
   const mo = e.target.closest('.more'); if (mo) { trackMenu(lists[mo.dataset.l][+mo.dataset.i]); return; }
   const h = e.target.closest('[data-h]'); if (h) { homeChip = h.dataset.h; view(); return; }
+  const sf = e.target.closest('[data-sf]'); if (sf) { sFilter = sf.dataset.sf; view(); return; }
   const p = e.target.closest('[data-p]'); if (p && tab === 'pods') { store.set('podq', p.dataset.p); view(); return; }
   const pp = e.target.closest('[data-pl]'); if (pp) openPlaylist(+pp.dataset.pl);
 });
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; window.scrollTo(0, 0); if (tab === 'search') $('q').focus(); view(); });
-$('f').addEventListener('submit', (e) => { e.preventDefault(); $('q').blur(); tab = 'search'; view(); });
+$('f').addEventListener('submit', (e) => { e.preventDefault(); $('q').blur(); tab = 'search'; sFilter = 'all'; lastSearch = { q: '', data: null }; window.scrollTo(0, 0); view(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSheet(); $('full').classList.remove('show'); } });
 
 drawWho();
