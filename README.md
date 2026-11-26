@@ -1,9 +1,12 @@
 # Movement01 Music — phone demo
 
-A small web app you can open on any phone to search and play real music:
+Open on any phone: **https://movement1-cpu.github.io/mvt01-demo/**
 
-- **Full songs** from [Audius](https://audius.co), a free and legal catalogue where independent artists share their music (free public API, artists credited).
-- **30-second previews** of almost any released song (including major-label artists) from Deezer's public search.
+- **Full songs** from [Audius](https://audius.co), a free, legal catalogue where independent artists share their music. Needs a free Audius API key: paste it in ⚙ Settings (or set `DEFAULT_AUDIUS_KEY` in `index.html` so everyone gets full songs).
+- **30-second previews** of big releases from Deezer.
+- **Live radio** — Zambian stations first — from the community Radio Browser directory.
+- **Podcasts** — full episodes from the Apple Podcasts directory, with speed control.
+- Library: liked songs, playlists, recently played and monthly listening stats (saved on the phone).
+- Player: queue, play next, shuffle, repeat, sleep timer, share, lock-screen controls. Installable ("Add to Home screen").
 
-It needs no server of its own: put these files on any static host (GitHub Pages, Netlify, Cloudflare Pages).
-The full Movement01 platform replaces this once it is deployed.
+Static files only — no server. The full Movement01 platform replaces this once it is deployed.
